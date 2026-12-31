@@ -74,6 +74,7 @@ Scripts/harness restore        # when done: quit, relaunch whatever copy was run
 | --- | --- | --- |
 | `smoke` | app is up with debug hooks | anything |
 | `playback` | Now Playing → tap → audio flowing → bars moving | Audio, NowPlaying, Visualizer, AppDelegate |
+| `stall` | interrupt capture during live playback and check that the bars recover | Audio |
 | `pause` | capture stops on pause and comes back | Audio, NowPlaying |
 | `menubar` | capture suspends while the menu bar is hidden; pacing of repeat reveals | StatusItem, Audio |
 | `card` | the open card keeps capture on | Popover, StatusItem |

@@ -32,7 +32,7 @@
 #
 # Checking it
 #   check [scenario...]   run scenarios and print PASS/FAIL; no argument runs them all:
-#                         smoke playback pause menubar card rendering artwork switch listener packaging update
+#                         smoke playback pause stall menubar card rendering artwork switch listener packaging update
 #
 # Exit codes: 0 pass, 1 a check failed, 2 usage, 3 blocked on the user (the System Audio
 # Recording prompt, see `status`). Read AGENTS.md before relying on this.
@@ -272,6 +272,22 @@ ensure_capturing() {
     check_playback
     [[ "$(state_field engine)" == "true" ]] || { fail "could not get a running capture to test against"; return 1; }
   fi
+}
+
+check_stall() {
+  check_playback
+  say "== stall"
+  mark
+  post debugStallTap
+  wait_for 'debug tap stalled' 3 >/dev/null || { fail "could not interrupt tap IO"; return; }
+  wait_for 'tap IO alive: .*samplesRead=[1-9]' 30 >/dev/null \
+    || { fail "no live samples after tap IO stalled during playback"; return; }
+  mark
+  sleep 5
+  local distinct
+  snapshot
+  distinct="$( (grep 'fromTap=true' "$SINCE" || true) | grep -o 'rms=[-0-9.]*' | sort -u | wc -l | tr -d ' ')"
+  [[ "$distinct" -ge 3 ]] && pass "bars moving again after stalled IO" || fail "bars frozen after recovery"
 }
 
 check_pause() {
@@ -690,11 +706,11 @@ MAP
 
 run_checks() {
   local scenarios=("$@")
-  [[ ${#scenarios[@]} -gt 0 ]] || scenarios=(smoke playback pause menubar card rendering artwork switch listener packaging update)
+  [[ ${#scenarios[@]} -gt 0 ]] || scenarios=(smoke playback pause stall menubar card rendering artwork switch listener packaging update)
   build_tools
   for s in "${scenarios[@]}"; do
     case "$s" in
-      smoke|playback|pause|menubar|card|rendering|artwork|switch|listener|packaging|update) "check_$s" ;;
+      smoke|playback|stall|pause|menubar|card|rendering|artwork|switch|listener|packaging|update) "check_$s" ;;
       *) die "unknown scenario: $s" ;;
     esac
   done

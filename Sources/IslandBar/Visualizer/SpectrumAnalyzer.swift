@@ -74,7 +74,11 @@ final class SpectrumAnalyzer: @unchecked Sendable {
     /// Total samples pulled out of the ring since the last `start()`. Zero while the tap
     /// reports healthy IO callbacks means the tap is connected but delivering silence (a
     /// permission or route problem), which is otherwise invisible from the outside.
-    private(set) var samplesRead = 0
+    private var sampleCount = 0
+    var samplesRead: Int { queue.sync { sampleCount } }
+
+    private var lastSignal: CFAbsoluteTime = 0
+    var lastSignalAt: CFAbsoluteTime { queue.sync { lastSignal } }
 
     /// Whether the drain timer is live. Owned by the tap queue, like `start()`/`stop()`.
     /// The tap outlives a pause but the analyzer does not, so the resume path has to be
@@ -85,7 +89,7 @@ final class SpectrumAnalyzer: @unchecked Sendable {
         stop()
         isRunning = true
         filled = 0
-        samplesRead = 0
+        queue.sync { sampleCount = 0 }
         envelope = BarLevels.rest(count: bandCount).values
         // Statistics deliberately survive stop/start: a resumed track has the same
         // loudness it had before the pause, so there is nothing to relearn.
@@ -114,7 +118,7 @@ final class SpectrumAnalyzer: @unchecked Sendable {
                 ring.read(buf.baseAddress! + filled, maxCount: want)
             }
             filled += got
-            samplesRead += got
+            sampleCount += got
             guard filled >= n else { return }
             analyzeFrame()
             let keep = n - hop
@@ -149,6 +153,7 @@ final class SpectrumAnalyzer: @unchecked Sendable {
 
         var rms: Float = 0
         vDSP_rmsqv(windowed, 1, &rms, vDSP_Length(n))
+        if rms > 0 { lastSignal = CFAbsoluteTimeGetCurrent() }
         let rmsDb = 20 * log10(max(rms, 1e-12))
 
         windowed.withUnsafeMutableBufferPointer { src in

@@ -110,6 +110,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
             DistributedNotificationCenter.default().addObserver(
+                forName: Notification.Name(IslandBarID.bundleID + ".debugStallTap"),
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor in self?.tapController.debugStallTap() }
+            }
+            DistributedNotificationCenter.default().addObserver(
                 forName: IslandBarID.debugDumpStateNotification,
                 object: nil,
                 queue: .main

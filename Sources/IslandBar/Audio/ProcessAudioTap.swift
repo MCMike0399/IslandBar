@@ -201,6 +201,14 @@ final class ProcessAudioTap: @unchecked Sendable {
         ring.reset()
     }
 
+    /// Simulate Core Audio losing IO behind our back, with the player still active.
+    func debugStallIO() {
+        guard isEngineStarted, let ioProcID else { return }
+        if AudioDeviceStop(aggregateID, ioProcID) == noErr {
+            DebugLog.line("debug tap stalled")
+        }
+    }
+
     /// Halts the aggregate device's IO without destroying the tap. The tap object, its
     /// IO proc and the recording session all stay up, so resuming is not a new session
     /// for macOS; a stopped engine simply delivers nothing.
@@ -328,6 +336,8 @@ final class TapController: @unchecked Sendable {
     /// opening a new recording session.
     private static let suspendTeardownGrace: CFAbsoluteTime = 5
 
+    private var analyzerStartedAt: CFAbsoluteTime = 0
+    private var retriedSilentTap = false
     private var tapStartedAt: CFAbsoluteTime = 0
     private var rebuildsThisSession = 0
     private var nextRebuildAt: CFAbsoluteTime = 0
@@ -387,6 +397,10 @@ final class TapController: @unchecked Sendable {
             phase = .none
         }
         registry.stop()
+    }
+
+    func debugStallTap() {
+        queue.async { [weak self] in self?.tap.debugStallIO() }
     }
 
     /// Logs the controller's state from its own queue (see `AppDelegate.debugDumpState`).
@@ -620,7 +634,14 @@ final class TapController: @unchecked Sendable {
                 targetLostSince = nil
             }
             let current = lastTargetIDs
-            let needRebuild = engineFailed
+            // A player's output flag can stay up long after the tap stops feeding
+            // the analyzer. Digital silence is indistinguishable from a lost signal,
+            // so retry only once until a fresh nonzero frame arrives.
+            let signal = analyzer.lastSignalAt
+            if signal > analyzerStartedAt { retriedSilentTap = false }
+            let stalled = !stale && !retriedSilentTap && !sessionPIDChanged
+                && now - max(signal, analyzerStartedAt) >= 10
+            let needRebuild = engineFailed || stalled
                 || (sessionPIDChanged
                     ? current != matched
                     : (stale && now - (targetLostSince ?? now) >= Self.targetLossGrace))
@@ -638,6 +659,10 @@ final class TapController: @unchecked Sendable {
             guard now - tapStartedAt >= Self.minTapResidency, now >= nextRebuildAt || sessionPIDChanged else {
                 scheduleReselect(after: 3)
                 return
+            }
+            if stalled {
+                retriedSilentTap = true
+                DebugLog.line("tap signal stalled during active output; reconnecting")
             }
             if sessionPIDChanged {
                 rebuildsThisSession = 0
@@ -701,6 +726,7 @@ final class TapController: @unchecked Sendable {
     /// running through a pause left ~85 ms of audio frozen at the moment of the pause,
     /// and replaying that on resume is a stutter, not history.
     private func attachAnalyzer() {
+        analyzerStartedAt = CFAbsoluteTimeGetCurrent()
         analyzer.sampleRate = tap.sampleRate
         tap.ring.reset()
         analyzer.start()
@@ -756,6 +782,7 @@ final class TapController: @unchecked Sendable {
         phase = source
         lastTargetIDs = targets
         tapStartedAt = now
+        if lastSessionPID != session?.pid { retriedSilentTap = false }
         lastSessionPID = session?.pid
         targetLostSince = nil
         canNarrowUntil = now + Self.narrowingWindow

@@ -374,6 +374,17 @@ Read the debug log (`ISLANDBAR_DEBUG=1`, `~/Library/Logs/IslandBar/debug.log`) i
 5. `procedural driver active reason=…` — the tap was abandoned on purpose; the reason string
    says why (`permission-denied`, `forced-procedural`, `io-timeout`, `no-targets`).
 
+### A live player can outlast its tap
+
+The output flag belongs to the player. It can stay on while the analyzer receives no new
+frames, or only digital zeroes. The initial IO check can pass and the same levels then
+repeat indefinitely. Restarting IslandBar makes the bars move again.
+
+`Scripts/harness check stall` stops the aggregate device behind the controller's back while
+the test player continues. Check for fresh samples and changing levels after the rebuild.
+The regular poll checks the last nonzero frame, with a fresh grace period after resume.
+A long silent passage can look the same, so allow only one recovery until signal returns.
+
 ### A listener recycle can leave old Perl processes alive
 
 MediaRemote runs in a child process so it can be recycled after a batch of updates. The old
