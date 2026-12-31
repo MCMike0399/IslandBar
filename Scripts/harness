@@ -32,7 +32,7 @@
 #
 # Checking it
 #   check [scenario...]   run scenarios and print PASS/FAIL; no argument runs them all:
-#                         smoke playback pause stall menubar card rendering artwork switch listener packaging update
+#                         smoke playback pause menubar card rendering artwork switch listener packaging stall update
 #
 # Exit codes: 0 pass, 1 a check failed, 2 usage, 3 blocked on the user (the System Audio
 # Recording prompt, see `status`). Read AGENTS.md before relying on this.
@@ -706,7 +706,7 @@ MAP
 
 run_checks() {
   local scenarios=("$@")
-  [[ ${#scenarios[@]} -gt 0 ]] || scenarios=(smoke playback pause stall menubar card rendering artwork switch listener packaging update)
+  [[ ${#scenarios[@]} -gt 0 ]] || scenarios=(smoke playback pause menubar card rendering artwork switch listener packaging stall update)
   build_tools
   for s in "${scenarios[@]}"; do
     case "$s" in
