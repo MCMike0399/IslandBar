@@ -83,7 +83,7 @@ Scripts/harness restore        # when done: quit, relaunch whatever copy was run
 | `switch` | another app taking over Now Playing gets its own tap without waiting out the old backoff | Audio, NowPlaying |
 | `listener` | MediaRemote helper recycling, concurrent retries, and exit on parent EOF | NowPlaying listener lifecycle, MediaRemoteAdapter |
 | `packaging` | the built app launches away from `.build` | build.sh, Package.swift, Vendor, resources |
-| `update` | a release that cannot start is rolled back and skipped; a good one is kept | Updates, App launch path |
+| `update` | a release that cannot start is rolled back and skipped; a good one survives a rejected launch request | Updates, App launch path |
 
 `check` prints one `PASS`/`FAIL` line per assertion and exits 0 (all passed), 1 (something
 failed), 2 (usage) or **3 (blocked on a person — see below)**. Report failures as failures, with
@@ -107,7 +107,8 @@ To look around by hand:
 The debug hooks behind `menubar`, `card` and `state` are distributed notifications that the app
 only honours under `ISLANDBAR_DEBUG=1` (`IslandBarID` in `App/main.swift`). The update scenario
 uses the updater's own test overrides (`ISLANDBAR_UPDATE_FEED_URL` with a `file://` feed,
-`ISLANDBAR_UPDATE_PUBLIC_KEY`, `ISLANDBAR_UPDATE_AUTO_INSTALL`, `ISLANDBAR_UPDATE_PROBATION`),
+`ISLANDBAR_UPDATE_PUBLIC_KEY`, `ISLANDBAR_UPDATE_AUTO_INSTALL`, `ISLANDBAR_UPDATE_PROBATION`,
+`ISLANDBAR_UPDATE_REJECT_FIRST_OPEN`),
 all honoured only together with a feed override, so none can fire against the real feed.
 
 **When you add behaviour, add a scenario.** Scenarios are shell functions named `check_<name>`

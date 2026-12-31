@@ -597,6 +597,7 @@ launch_update_copy() {
   for attempt in 1 2 3; do
     if open --env ISLANDBAR_DEBUG=1 --env ISLANDBAR_UPDATE_FEED_URL="file://$UPD/feed/latest.json" \
       --env ISLANDBAR_UPDATE_PUBLIC_KEY="$UPD_PUB" --env ISLANDBAR_UPDATE_AUTO_INSTALL=1 \
+      --env ISLANDBAR_UPDATE_REJECT_FIRST_OPEN="${1:-0}" \
       --env ISLANDBAR_UPDATE_CHECK_DELAY=2 --env ISLANDBAR_UPDATE_PROBATION=12 "$UPD/IslandBar.app"; then
       return 0
     fi
@@ -652,16 +653,21 @@ check_update() {
   [[ "$(defaults read "$DOMAIN" updates.skippedVersion 2>/dev/null)" == "99.0.0" ]] \
     && pass "the failed version is skipped from now on" || fail "the failed version is not marked skipped"
 
-  # 2. A release that starts.
+  # 2. A healthy release whose first launch request is rejected.
   clear_update_prefs
   make_release 99.0.1 good
+  local helper="$HOME/Library/Application Support/IslandBar/update-helper.log" offset
+  offset=$(stat -f %z "$helper")
   mark
-  launch_update_copy
+  launch_update_copy 1
   wait_for 'updates: installed 99.0.1, relaunching' 40 >/dev/null \
     && pass "a signed update to 99.0.1 installs" || fail "the good update was never installed"
   wait_for 'updates: launch healthy \(99.0.1\)' 30 >/dev/null \
     && pass "the new version reports a healthy launch" || fail "99.0.1 never reported a healthy launch"
   sleep 3
+  tail -c "+$((offset + 1))" "$helper" > "$UPD/relaunch.log"
+  grep -q 'test: rejected first launch request' "$UPD/relaunch.log" \
+    && pass "the first launch request was rejected" || fail "the launch rejection was not exercised"
   [[ "$(copy_version)" == "99.0.1" ]] && pass "the new version stays in place" \
     || fail "the app on disk is $(copy_version) after a healthy update"
   seen 'rolled back' >/dev/null && fail "a healthy update was rolled back" || pass "no rollback for a healthy update"

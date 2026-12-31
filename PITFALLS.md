@@ -695,11 +695,17 @@ menu bar through a debug hook that pins `MenuBarAutoHide`'s reading, and real fu
 
 ### LaunchServices can still remember a pid after it exits
 
-The update scenario's healthy-copy launch returned `_LSOpenURLsWithCompletionHandler`
-error `-600` immediately after the rolled-back app exited, although `pgrep` was already
-empty. Retrying the launch request succeeded; the scenario still requires installation,
-the exact healthy-version marker and no rollback. This is a harness retry, not a retry in
-the release's probation helper.
+On 2026-12-30 the 0.5.6 updater on Macintosh opened 0.5.7 just as the old process
+exited. LaunchServices sent the reopen event to the old process and returned `-609`
+(`connectionInvalid`). The helper logged `open /Applications/IslandBar.app -> 1` and
+rolled back a healthy update a minute later. The harness had already seen `-600` at
+the same boundary when starting a test copy.
+
+The relaunch helper retries a rejected request up to twice, one second apart, unless
+IslandBar is already running. This applies to the replacement and the restored copy.
+An accepted launch still has to report the exact version. `Scripts/harness check update`
+rejects the first request for a healthy update and separately checks that a release
+that exits at launch still rolls back.
 
 An early `set -e` exit also used to skip restoration of update preferences. The scenario
 now installs an EXIT cleanup before clearing them. It was checked with a deliberately

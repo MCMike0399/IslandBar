@@ -322,23 +322,46 @@ final class UpdateController {
         // $7 rollback record · $8 new version · $9 previous version · $10 deadline (s)
         // $11 log. The helper outlives the app, so its log is the only record of a failed
         // relaunch on someone else's Mac.
+        let rejectFirstOpen = Self.autoInstallForTesting
+            && ProcessInfo.processInfo.environment["ISLANDBAR_UPDATE_REJECT_FIRST_OPEN"] == "1"
         let script = """
         trap '' HUP
         # Named once, here: inside a shell function $1…$9 are the function's own arguments,
         # and an earlier draft opened "" from inside launch() without a word of complaint.
         pid="$1" app="$2" previous="$3" staging="$4" debug="$5" marker="$6" record="$7"
         new_version="$8" old_version="$9" deadline="${10}" log="${11}"
+        reject_first="${12}"
         exec >>"$log" 2>&1
         say() { echo "$(date '+%Y-%m-%dT%H:%M:%S') $*"; }
-        launch() {
+        request_open() {
+            if [ "$reject_first" = "1" ]; then
+                reject_first=0
+                say "test: rejected first launch request"
+                return 1
+            fi
             if [ "$debug" = "1" ]; then /usr/bin/open --env ISLANDBAR_DEBUG=1 "$app"; else /usr/bin/open "$app"; fi
-            say "open $app -> $?"
+        }
+        launch() {
+            # LaunchServices can send a reopen event to the just-exited pid (-609).
+            # Only retry rejected requests. An accepted launch gets the full health check.
+            for attempt in 1 2 3; do
+                request_open
+                status=$?
+                say "open $app -> $status (attempt $attempt)"
+                [ "$status" -ne 0 ] && [ "$attempt" -lt 3 ] || return 0
+                sleep 1
+                waited=$((waited + 1))
+                if /usr/bin/pgrep -x -u "$(/usr/bin/id -u)" IslandBar >/dev/null; then
+                    say "IslandBar is already running; skipping retry"
+                    return 0
+                fi
+            done
         }
         say "update $old_version -> $new_version: waiting for pid $pid to exit"
         while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done
         rm -f "$marker"
-        launch
         waited=0
+        launch
         while [ "$waited" -lt "$deadline" ]; do
             if [ "$(cat "$marker" 2>/dev/null)" = "$new_version" ]; then
                 say "$new_version reported a healthy launch after ${waited}s; removing $old_version"
@@ -376,6 +399,7 @@ final class UpdateController {
             AppVersion.current.description,
             String(UpdateProbation.deadline),
             UpdateProbation.helperLog.path,
+            rejectFirstOpen ? "1" : "0",
         ]
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
